@@ -82,6 +82,16 @@ def test_correction_is_rejected_for_other_properties():
         RunConfig.model_validate(tadf)
 
 
+def test_correction_loads_when_one_of_several_objectives_is_the_gap():
+    """The correction applies to the gap objective only (#92); with no gap objective it is refused, naming every objective."""
+    data = load_config(CONFIG).model_dump()  # the shipped HOMO-LUMO config, with its correction
+    data["screening"]["margin"] = 0  # several objectives set their own margins
+    dipole, polar = {"name": "dipole_moment", "min": 3.0}, {"name": "polarizability", "min": 50.0}
+    assert len(RunConfig.model_validate(data | {"target": [data["target"], dipole]}).objectives) == 2
+    with pytest.raises(ValueError, match="not 'dipole_moment', 'polarizability'"):
+        RunConfig.model_validate(data | {"target": [dipole, polar]})
+
+
 @pytest.mark.parametrize("method,ok", [(None, True), ("gfn2-xtb", True), ("GFN2-xTB", True), ("gfn1-xtb", False),
                                        ("B97-3c", False)])
 def test_correction_needs_gfn2_xtb_predict(method, ok):
