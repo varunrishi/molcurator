@@ -182,6 +182,25 @@ property's unit (eV for gaps and excitation energies, debye, bohr^3, Eh). `targe
 and is filled in. A name the tools do not compute, or a unit that does not match, is refused when the
 config loads.
 
+**Screening margin.** PREDICT's values are cheap estimates, so SCREEN can accept molecules a little
+outside the window: `screening.margin` widens it on both sides, in the target's own unit. It defaults
+to 0 (strictly inside the window); the shipped configs set theirs, e.g. 0.5 eV in `homo_lumo.yaml`,
+about the xTB correction's typical error. CURATE always uses the window itself.
+
+**Several objectives (in progress, #60).** `target:` may also be a list of objectives, each with an
+optional `weight` (relative importance when ranking, #93) and its own `margin`:
+
+```yaml
+target:
+  - {name: homo_lumo_gap, min: 4.0, max: 4.5, margin: 0.5}
+  - {name: dipole_moment, min: 2.0, weight: 0.5, margin: 0.3}
+```
+
+Every objective is checked when the config loads, and a property may appear only once. With several
+objectives each uses its own `margin` (else 0) and `screening.margin` must be left out, since the units
+differ. Such a config loads, but a run stops with an error at its first step (PREDICT) until SCREEN
+checks every objective (#92).
+
 **Levels of theory.** VALIDATE uses `qm.functional` / `qm.basis`. PREDICT defaults to GFN2-xTB, or
 B97-3c TD-DFT for targets xTB cannot give (S1-T1); set `predict.method` / `predict.basis` to change it:
 
@@ -213,7 +232,7 @@ including TRAIN's data, and so does the target window: 4.0–4.5 eV in `homo_lum
   xTB/B3LYP/def2-SVP pairs cut the error from 2.23 to 0.37 eV.
 - The calculated value is kept as `xtb_raw`.
 - Values outside the fitted xTB range are marked `xtb_extrapolated`; they are still curated when the corrected value is in the window, so the flag lets you filter them out.
-- The correction is for `homo_lumo_gap` targets only.
+- The correction is for `homo_lumo_gap` only: the config is refused unless an objective is `homo_lumo_gap`.
 
 Each step prints a line when it finishes:
 
