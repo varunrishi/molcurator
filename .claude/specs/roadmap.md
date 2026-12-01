@@ -39,6 +39,9 @@ and the uncertainty item closes a gap between what the README claims and what th
 
 - [ ] #60 **Multi-objective targets** (sub-issues #91-#94): `target` becomes a list of objectives, each with its own window,
       unit and weight. Touches `schemas.py`, `config.py` and the screen node.
+  - [x] #91 Schema and config parsing (PR #99): `target:` takes a mapping or a list, each objective with
+        an optional `weight` and `margin`; `screening.margin` now defaults to 0.
+  - [ ] #92 SCREEN on every objective · [ ] #93 ranking across objectives · [ ] #94 dataset columns and run summary
 - [ ] #61 **Property registry**: properties become pluggable (compute function, unit, cost tier, backend)
       instead of the `SCALAR_PROPERTIES` tuple in `chem/properties.py`. Extends #59.
 - [ ] #62 **Uncertainty-driven QM selection**: select the QM batch by model uncertainty rather than

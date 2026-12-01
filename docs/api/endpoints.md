@@ -206,7 +206,8 @@ Request:
 
 `run_id` is optional (default: UTC time plus a random suffix). The config is the same as a
 `configs/*.yaml` file; to turn QM on, add `"qm": {"backend": "orca", "functional": "B3LYP", "basis": "def2-SVP"}`.
-Leave `target.units` out to use the property's own unit. Without `predict.correction`, HOMO–LUMO
+Leave `target.units` out to use the property's own unit. Without `screening.margin` SCREEN keeps
+only values strictly inside the window (the margin defaults to 0); the presets set their own. Without `predict.correction`, HOMO–LUMO
 gaps are raw GFN2-xTB values (copy the correction from `configs/homo_lumo.yaml` for a DFT-level window).
 
 Response `202`:
