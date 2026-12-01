@@ -10,6 +10,7 @@ from pydantic import (
     Field,
     ValidationError,
     field_validator,
+    model_serializer,
     model_validator,
 )
 from rdkit import Chem
@@ -25,7 +26,9 @@ class StrictModel(BaseModel):
 
 
 class ScreeningSettings(StrictModel):
-    margin: float = Field(default=0.2, ge=0)  # widens the target window for xTB's systematic error (R1.4)
+    # Widens the target window for PREDICT's error (R1.4), in the target's own units. 0 by default: the right
+    # margin depends on the property and the PREDICT level, so each config sets its own.
+    margin: float = Field(default=0, ge=0)
 
 
 class BudgetSettings(StrictModel):
@@ -120,10 +123,32 @@ class QMConfig(QMSettings):
         return self
 
 
+class Objective(PropertyTarget):
+    """One property window the run aims for: the target's fields plus how it is screened and ranked."""
+
+    model_config = ConfigDict(extra="forbid")  # extends the contract's model, so not a StrictModel
+
+    # Relative importance when candidates are ranked across objectives (#93); pass/fail ignores it.
+    weight: float = Field(default=1.0, gt=0)
+    # Widens this objective's window at SCREEN, in its own units. None: screening.margin.
+    margin: float | None = Field(default=None, ge=0)
+
+    @model_serializer(mode="wrap")
+    def _skip_defaults(self, handler):
+        # weight 1 and no margin are left out, so a one-objective dump has the shape a target always had.
+        data = handler(self)
+        if data.get("weight") == 1.0:
+            data.pop("weight")
+        if data.get("margin") is None:
+            data.pop("margin", None)
+        return data
+
+
 class RunConfig(StrictModel):
     """One run: what to look for, where to start, and the limits (configs/<use case>.yaml)."""
 
-    target: PropertyTarget
+    # One objective or several; YAML and saved configs call it `target` (see _read_target, _write_target).
+    objectives: list[Objective] = Field(min_length=1)
     seeds: list[str] = Field(min_length=1)  # starting SMILES for round 1 (R1.3)
     generation: GenerationLimits = GenerationLimits()
     screening: ScreeningSettings = ScreeningSettings()
@@ -135,21 +160,61 @@ class RunConfig(StrictModel):
     llm: LLMSettings = LLMSettings()
     rng_seed: int = 0  # passed to generate, so a run is repeatable (R7.2)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _read_target(cls, data):
+        # `target:` is a mapping (one objective, as in every config so far) or a list of them.
+        if isinstance(data, dict) and "target" in data:
+            data = dict(data)
+            target = data.pop("target")
+            data["objectives"] = target if isinstance(target, list) else [target]
+        return data
+
+    @model_serializer(mode="wrap")
+    def _write_target(self, handler):
+        # Dumps and the config.yaml a run saves say `target:`, as the YAML does: a mapping for one objective,
+        # so code reading them as plain data (app/server/run_files.py, the web UI, trace_v1_evaluation) is unchanged.
+        data = handler(self)
+        objectives = data.pop("objectives")
+        return {"target": objectives[0] if len(objectives) == 1 else objectives, **data}
+
+    @property
+    def target(self) -> Objective:
+        """The run's one objective, for code that handles a single target (the tools, SCREEN, ranking)."""
+        if len(self.objectives) > 1:
+            names = ", ".join(o.name for o in self.objectives)
+            raise ValueError(f"this config has {len(self.objectives)} objectives ({names}); multi-objective "
+                             "runs need SCREEN and ranking across objectives (#92, #93), not yet built")
+        return self.objectives[0]
+
     @model_validator(mode="after")
-    def _target_is_a_property(self) -> "RunConfig":
-        # A target the tools cannot compute, or a window in the wrong unit, would only fail (or
+    def _objectives_are_properties(self) -> "RunConfig":
+        # An objective the tools cannot compute, or a window in the wrong unit, would only fail (or
         # mislead) once PREDICT runs; checked here instead. Units left out take the property's own.
         from molcurator.chem.backends import check_target
-        given = self.target.units if "units" in self.target.model_fields_set else None
-        self.target.units = check_target(self.target.name, given)
+        for o in self.objectives:
+            given = o.units if "units" in o.model_fields_set else None
+            o.units = check_target(o.name, given)
+        names = [o.name for o in self.objectives]
+        if len(set(names)) < len(names):
+            raise ValueError(f"each property can be an objective only once, got {names}: give it one window")
+        return self
+
+    @model_validator(mode="after")
+    def _margins_per_objective(self) -> "RunConfig":
+        # screening.margin is one number in one unit; objectives in several units each set their own margin.
+        if len(self.objectives) > 1 and self.screening.margin > 0:
+            raise ValueError(f"screening.margin ({self.screening.margin}) suits one objective only; with several, "
+                             "give each objective its own margin, in its units, and leave screening.margin out")
         return self
 
     @model_validator(mode="after")
     def _predict_level_works(self) -> "RunConfig":
-        # Checked here, so an impossible PREDICT level stops the run before any calculation.
+        # Checked here, so an impossible PREDICT level stops the run before any calculation, for every objective.
         from molcurator.tools.predict import check_predict_level
         qm = (self.qm.functional, self.qm.basis) if self.qm.enabled else (None, None)
-        check_predict_level(self.target.name, self.predict.method, self.predict.basis, *qm)
+        for o in self.objectives:
+            check_predict_level(o.name, self.predict.method, self.predict.basis, *qm)
         return self
 
     @field_validator("seeds")
@@ -166,9 +231,11 @@ class RunConfig(StrictModel):
 
     @model_validator(mode="after")
     def _correction_only_for_gaps(self) -> "RunConfig":
-        # The correction is fitted on xTB vs DFT HOMO-LUMO gaps; for any other property it would be wrong.
-        if self.predict.correction is not None and self.target.name != CORRECTED_PROPERTY:
-            raise ValueError(f"predict.correction applies to {CORRECTED_PROPERTY} only, not {self.target.name!r}; "
+        # The correction is fitted on xTB vs DFT HOMO-LUMO gaps, so it needs that objective; other properties keep raw values.
+        # general per-property corrections: #63
+        names = [o.name for o in self.objectives]
+        if self.predict.correction is not None and CORRECTED_PROPERTY not in names:
+            raise ValueError(f"predict.correction applies to {CORRECTED_PROPERTY} only, not {', '.join(map(repr, names))}; "
                              "remove it from this config")
         # ...and it is fitted for GFN2-xTB gaps: another PREDICT method needs its own fit.
         method = self.predict.method
