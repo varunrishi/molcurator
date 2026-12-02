@@ -23,6 +23,7 @@ class MoleculeRecord(TypedDict):
     ml: float | None  # ML PREDICT estimate (R10.4)
     qm: float | None  # VALIDATE value
     qm_method: str | None  # level of theory named by VALIDATE, e.g. "dft:B3LYP/def2-SVP"; CURATE's key
+    values: dict[str, dict[str, float]]  # every objective -> {"ml" | "xtb" | "qm": value}; flat xtb/ml/qm are the first objective's
     xyz_path: str | None  # a str, not a Path, so checkpoints hold plain data
     error: str | None  # why it failed (R1.6)
 
@@ -38,6 +39,7 @@ class RoundStats(TypedDict):
     unscored: int  # left without any estimate: no xTB value and no model yet (R10.5)
     failed: int  # failed in any tool step (R1.6)
     screened_in: int  # passed the xTB screen (R1.4)
+    screened_out_by: dict[str, int]  # objective -> molecules it rejected this round (one molecule may count under several)
     selected: int  # chosen for QM
     qm_calls: int  # QM calculations actually run (counts against max_qm_calls)
     hits: int  # confirmed in the target by QM and curated
@@ -52,6 +54,7 @@ class AgentState(TypedDict):
     molecules: dict[str, MoleculeRecord]  # by id; seen SMILES are derived from these + seeds (R1.5)
     round_plan: dict | None  # this round's plan decision (RoundPlan.model_dump()), plain data
     model: dict | None  # latest TrainResult (model_dump()), plain data; None until TRAIN first runs (R10.3)
+    models: dict[str, dict]  # objective -> latest TrainResult (plain data); `model` is the first objective's
     qm_batch: list[str]  # ids chosen for VALIDATE this round
     qm_batch_dropped: dict[str, list[str]]  # ids the decider chose that were cut: "not_offered", "over_budget" (R4.2)
     dataset_size: int  # as returned by CURATE

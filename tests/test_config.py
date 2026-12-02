@@ -62,7 +62,7 @@ def test_two_objectives_keep_their_weights_and_margins():
     assert (gap.weight, gap.margin, dipole.weight, dipole.margin) == (1.0, 0.5, 2.0, None)
     assert dipole.units == "debye"  # left out: the property's own unit
     with pytest.raises(ValueError, match="homo_lumo_gap, dipole_moment"):
-        config.target  # SCREEN and ranking need #92/#93 first
+        config.target  # ranking needs #93 first
 
 
 @pytest.mark.parametrize("target, error", [

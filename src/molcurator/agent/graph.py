@@ -41,7 +41,7 @@ NODES = ["plan_round", *TOOL_STEPS, "continue_or_stop", "write_summary"]  # the 
 
 def initial_state(run_id: str, run_dir: str | Path) -> AgentState:
     """The state a new run starts from: round 1, nothing generated yet. started_at is now (R4.1)."""
-    return AgentState(run_id=run_id, run_dir=str(run_dir), round=1, molecules={}, round_plan=None, model=None,
+    return AgentState(run_id=run_id, run_dir=str(run_dir), round=1, molecules={}, round_plan=None, model=None, models={},
                       qm_batch=[], qm_batch_dropped={}, dataset_size=0, ml_only_size=0, round_stats=[], stop_reason=None, error=None,
                       started_at=time.time())
 
