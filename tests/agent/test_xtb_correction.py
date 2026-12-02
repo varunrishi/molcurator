@@ -14,11 +14,11 @@ def test_xtb_fields_correct_and_flag_out_of_range_values():
     """slope * xTB + intercept; xtb_raw keeps the calculation; values outside the fitted range are flagged."""
     c = load_config(CONFIG)
     slope, intercept = c.predict.correction.slope, c.predict.correction.intercept
-    assert xtb_fields(2.0, c) == {"xtb": pytest.approx(slope * 2.0 + intercept), "xtb_raw": 2.0,
+    assert xtb_fields(2.0, c, "homo_lumo_gap") == {"xtb": pytest.approx(slope * 2.0 + intercept), "xtb_raw": 2.0,
                                   "xtb_extrapolated": False}
-    assert xtb_fields(0.1, c)["xtb_extrapolated"] is True  # below the fitted xTB range
-    assert xtb_fields(None, c) == {"xtb": None, "xtb_raw": None, "xtb_extrapolated": None}  # a failed xTB run
-    assert xtb_fields(2.0, raw_config()) == {"xtb": 2.0, "xtb_raw": 2.0, "xtb_extrapolated": False}
+    assert xtb_fields(0.1, c, "homo_lumo_gap")["xtb_extrapolated"] is True  # below the fitted xTB range
+    assert xtb_fields(None, c, "homo_lumo_gap") == {"xtb": None, "xtb_raw": None, "xtb_extrapolated": None}  # a failed xTB run
+    assert xtb_fields(2.0, raw_config(), "homo_lumo_gap") == {"xtb": 2.0, "xtb_raw": 2.0, "xtb_extrapolated": False}
 
 
 class SpyTools(FakeToolsRealCurate):

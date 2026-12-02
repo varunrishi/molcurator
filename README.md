@@ -198,8 +198,10 @@ target:
 
 Every objective is checked when the config loads, and a property may appear only once. With several
 objectives each uses its own `margin` (else 0) and `screening.margin` must be left out, since the units
-differ. Such a config loads, but a run stops with an error at its first step (PREDICT) until SCREEN
-checks every objective (#92).
+differ. SCREEN checks every objective: a molecule passes only if, for each one, its most accurate value
+(QM, else xTB, else ML) lies in that objective's window widened by its margin; a missing value fails it.
+Ranking parents and the QM batch across objectives is not built yet (#93), so such a config loads but
+`molcurator run` refuses it before the run starts.
 
 **Levels of theory.** VALIDATE uses `qm.functional` / `qm.basis`. PREDICT defaults to GFN2-xTB, or
 B97-3c TD-DFT for targets xTB cannot give (S1-T1); set `predict.method` / `predict.basis` to change it:

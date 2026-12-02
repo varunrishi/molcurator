@@ -50,6 +50,9 @@ def run_agent(config: RunConfig, tools: Toolset | None = None, decider: Decider 
               on_event: Callable[[dict], None] | None = None) -> dict:
     """Run the agent in a new run folder and return the final state (R8.1, R8.4).
     Real tools and the config's decision mode by default; tests pass fakes."""
+    if len(config.objectives) > 1:  # checked before the folder exists, so no empty run is left behind
+        raise ValueError("several objectives under target are not supported yet: ranking parents and the "
+                         "QM batch across objectives comes with #93; use one objective for now")
     decider = decider or default_decider(config)  # checked before the folder exists, so no empty run is left behind
     run_dir = create_run_dir(config, runs_root, run_id)
     trace = TraceWriter(run_dir, run_dir.name, on_event)

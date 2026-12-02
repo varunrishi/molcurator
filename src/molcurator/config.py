@@ -184,7 +184,7 @@ class RunConfig(StrictModel):
         if len(self.objectives) > 1:
             names = ", ".join(o.name for o in self.objectives)
             raise ValueError(f"this config has {len(self.objectives)} objectives ({names}); multi-objective "
-                             "runs need SCREEN and ranking across objectives (#92, #93), not yet built")
+                             "runs need ranking across objectives (#93), not yet built")
         return self.objectives[0]
 
     @model_validator(mode="after")
